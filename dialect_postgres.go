@@ -1133,6 +1133,19 @@ func (db *postgres) GetIndexes(tableName string) (map[string]*core.Index, error)
 			}
 		}
 
+		// DagsHub fork: only report indexes xorm created itself, identified by its
+		// IDX_<table>_* / UQE_<table>_* naming convention (isRegular). Foreign indexes
+		// created out-of-band — operator/DBA indexes, materialized-view indexes, hand-built
+		// composite or DESC indexes — must be left strictly alone. Reporting them lets Sync2
+		// drop them (it matches by columns, not name) and, for a DESC/expression definition,
+		// crash engine init at engine.go:388 ("Unknown col id DESC ...") because the naive
+		// column parser above treats "id DESC" as a column name. Skipping them here is safe:
+		// every xorm-managed table's indexes already follow this convention.
+		// See docs/architecture/xorm-sync2-index-management.md in the metarepo.
+		if !isRegular {
+			continue
+		}
+
 		index := &core.Index{Name: indexName, Type: indexType, Cols: make([]string, 0)}
 		for _, colName := range colNames {
 			index.Cols = append(index.Cols, strings.Trim(colName, `" `))
